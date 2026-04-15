@@ -1,0 +1,184 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solid Waste Analysis Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+</head>
+<body>
+
+    <header class="animate-fade-in">
+        <div class="header-content">
+            <div class="logo">
+                <i class="fas fa-recycle"></i>
+                <h1>Solid Waste Intelligence</h1>
+            </div>
+            <p>Data-driven insights for urban waste management and sustainability</p>
+        </div>
+    </header>
+
+    <main>
+        <div class="sidebar-layout">
+            <!-- Left Sidebar: Filter & Leaderboard -->
+            <aside class="sidebar animate-fade-in delay-1">
+                <section class="glass-card filter-card">
+                    <h3 class="section-title"><i class="fas fa-filter"></i> Region Filter</h3>
+                    <form method="GET" id="city-filter-form">
+                        <select name="city" id="city" onchange="document.getElementById('city-filter-form').submit()">
+                            <option value="">All Regions</option>
+                            {% for city in cities %}
+                                <option value="{{ city }}" {% if selected_city == city %}selected{% endif %}>{{ city }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                </section>
+
+                <section class="glass-card leaderboard-card">
+                    <h3 class="section-title"><i class="fas fa-trophy"></i> Sustainability Top 5</h3>
+                    <div class="leaderboard-list">
+                        {% for rank in metrics.leaderboard %}
+                        <div class="leaderboard-item">
+                            <span class="rank">#{{ forloop.counter }}</span>
+                            <span class="region">{{ rank.region }}</span>
+                            <span class="score">{{ rank.sustainability_score|stringformat:".1f" }}%</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                <!-- Interactive Waste Sorter Tool -->
+                <section class="glass-card sorter-card">
+                    <h3 class="section-title"><i class="fas fa-search"></i> Waste Sorter Assistant</h3>
+                    <div class="sorter-container">
+                        <input type="text" id="waste-search" placeholder="Try 'Plastic bottle' or 'Apple'..." onkeyup="searchWaste()">
+                        <div id="sorter-result" class="sorter-result">
+                            <p class="placeholder-text">Type an item to see disposal instructions</p>
+                        </div>
+                    </div>
+                </section>
+            </aside>
+
+            <div class="content-area">
+                <!-- Key Metrics & Eco-Impact -->
+                <section class="metrics-grid animate-fade-in delay-1">
+                    <div class="glass-card metric-card base">
+                        <h3 class="metric-title">Total Waste</h3>
+                        <div class="metric-value">{{ metrics.total_waste }} <span class="unit">Tons</span></div>
+                    </div>
+                    <div class="glass-card metric-card impact trees">
+                        <i class="fas fa-tree impact-icon"></i>
+                        <h3 class="metric-title">Trees Saved Equivalent</h3>
+                        <div class="metric-value">{{ metrics.trees_saved }} <span class="unit">Trees</span></div>
+                    </div>
+                    <div class="glass-card metric-card impact energy">
+                        <i class="fas fa-bolt impact-icon"></i>
+                        <h3 class="metric-title">Energy Potential</h3>
+                        <div class="metric-value">{{ metrics.energy_potential }} <span class="unit">kWh</span></div>
+                    </div>
+                    <div class="glass-card metric-card impact co2">
+                        <i class="fas fa-cloud impact-icon"></i>
+                        <h3 class="metric-title">CO2 Emissions Offset</h3>
+                        <div class="metric-value">{{ metrics.co2_offset }} <span class="unit">Tons</span></div>
+                    </div>
+                </section>
+
+                <!-- Efficiency Cards -->
+                <section class="efficiency-grid animate-fade-in delay-2">
+                    <div class="glass-card efficiency-card">
+                        <h3 class="metric-title">Segregation Efficiency</h3>
+                        <div class="efficiency-bar">
+                            <div class="progress" style="width: {{ metrics.avg_segregation }}; background: #10b981;"></div>
+                        </div>
+                        <div class="metric-value small">{{ metrics.avg_segregation }}</div>
+                    </div>
+                    <div class="glass-card efficiency-card">
+                        <h3 class="metric-title">Collection Efficiency</h3>
+                        <div class="efficiency-bar">
+                            <div class="progress" style="width: {{ metrics.avg_collection }}; background: #3b82f6;"></div>
+                        </div>
+                        <div class="metric-value small">{{ metrics.avg_collection }}</div>
+                    </div>
+                </section>
+
+                <!-- Charts Grid -->
+                <section class="dashboard-grid">
+                    <div class="glass-card chart-card animate-fade-in delay-2">
+                        <div class="chart-container">
+                            <img src="data:image/png;base64,{{ plots.total_waste_region }}" alt="Total Waste by Region">
+                        </div>
+                    </div>
+
+                    <div class="glass-card chart-card animate-fade-in delay-2">
+                        <div class="chart-container">
+                            {{ plots.seasonal_variation|safe }}
+                        </div>
+                    </div>
+
+                    <div class="glass-card chart-card animate-fade-in delay-3">
+                        <div class="chart-container">
+                            {{ plots.forecast|safe }}
+                        </div>
+                    </div>
+
+                    <div class="glass-card chart-card animate-fade-in delay-3">
+                        <div class="chart-container">
+                            <img src="data:image/png;base64,{{ plots.efficiency_region }}" alt="Efficiency by Region">
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const wasteDatabase = {
+            'plastic bottle': { bin: 'Recyclable (Blue)', color: '#3b82f6', icon: 'fa-bottle-water', note: 'Rinse before disposal' },
+            'paper': { bin: 'Recyclable (Blue)', color: '#3b82f6', icon: 'fa-file-lines', note: 'Keep dry' },
+            'cardboard': { bin: 'Recyclable (Blue)', color: '#3b82f6', icon: 'fa-box', note: 'Flatten boxes' },
+            'apple': { bin: 'Biodegradable (Green)', color: '#10b981', icon: 'fa-apple-whole', note: 'Great for composting' },
+            'vegetable peel': { bin: 'Biodegradable (Green)', color: '#10b981', icon: 'fa-carrot', note: 'Kitchen waste' },
+            'banana': { bin: 'Biodegradable (Green)', color: '#10b981', icon: 'fa-leaf', note: 'Organic waste' },
+            'glass jar': { bin: 'Recyclable (Yellow/Blue)', color: '#f59e0b', icon: 'fa-wine-glass', note: 'Fragile, handle with care' },
+            'battery': { bin: 'Hazardous (Red)', color: '#ef4444', icon: 'fa-battery-full', note: 'Needs specialized disposal' },
+            'medicine': { bin: 'Hazardous (Red)', color: '#ef4444', icon: 'fa-pills', note: 'Expired drugs' },
+            'mask': { bin: 'Sanitary (Yellow)', color: '#6b7280', icon: 'fa-head-side-mask', note: 'Dispose safely' },
+        };
+
+        function searchWaste() {
+            const query = document.getElementById('waste-search').value.toLowerCase();
+            const resultDiv = document.getElementById('sorter-result');
+            
+            if (query.length < 2) {
+                resultDiv.innerHTML = '<p class="placeholder-text">Type an item to see disposal instructions</p>';
+                return;
+            }
+
+            const item = Object.keys(wasteDatabase).find(key => key.includes(query) || query.includes(key));
+            
+            if (item) {
+                const data = wasteDatabase[item];
+                resultDiv.innerHTML = `
+                    <div class="result-card" style="border-left: 4px solid ${data.color}">
+                        <div class="result-header">
+                            <i class="fas ${data.icon}" style="color: ${data.color}"></i>
+                            <span class="bin-name" style="color: ${data.color}">${data.bin}</span>
+                        </div>
+                        <p class="result-note">${data.note}</p>
+                    </div>
+                `;
+            } else {
+                resultDiv.innerHTML = `
+                    <div class="result-card unknown">
+                        <p class="result-note">Item not found. Generally, dry waste goes to Blue and wet waste to Green.</p>
+                    </div>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>
